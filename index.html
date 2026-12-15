@@ -308,6 +308,10 @@ table.gvt tr.gvClic:hover td{background:#eef2ff}
   .modal{max-height:92vh;overflow-y:auto}
 }
 @media (max-width:480px){.kpis{grid-template-columns:1fr}}
+/* Sem internet */
+.pendTag{display:inline-block;background:#fef3c7;color:#92400e;border:1px solid #fcd34d;border-radius:999px;padding:2px 8px;font:700 10.5px Inter,sans-serif;white-space:nowrap}
+#barraOffline{position:fixed;left:50%;bottom:14px;transform:translateX(-50%);z-index:95;background:#1b2650;color:#fff;border-radius:999px;padding:9px 16px;font:600 13px Inter,sans-serif;box-shadow:0 8px 24px rgba(0,0,0,.3);display:flex;gap:10px;align-items:center;max-width:calc(100% - 24px)}
+#barraOffline button{background:#f5c50b;color:#1b2650;border:0;border-radius:999px;padding:5px 12px;font:700 12px Inter,sans-serif}
 /* Celular: formulários em tela cheia, com título e botões fixos (não somem ao rolar) */
 @media (max-width:700px){
   .fundoModal{padding:0}
@@ -597,7 +601,7 @@ const NO_GOOGLE = !!(window.google && google.script && google.script.run);
 function api(fn, ...args) {
   const falhou = e => {
     const msg = (e && e.message) || String(e);
-    if (msg.indexOf('SESSAO_EXPIRADA') >= 0) { toast('Sua sessão expirou. Entre novamente.', true); sair(); }
+    if (msg.indexOf('SESSAO_EXPIRADA') >= 0 && !S.sincronizando) { toast('Sua sessão expirou. Entre novamente.', true); sair(); }
     return new Error(msg);
   };
   if (NO_GOOGLE) return new Promise((res, rej) => { google.script.run.withSuccessHandler(res).withFailureHandler(e => rej(falhou(e)))[fn](...args); });
@@ -622,12 +626,124 @@ const LOGO_PADRAO = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAQD
 function logoHTML(url) { return '<img src="' + esc(url || LOGO_PADRAO) + '" onerror="this.src=LOGO_PADRAO">'; }
 
 /* =========================================================
+   SEM INTERNET (só na versão do GitHub)
+   - O app abre sem internet (o navegador guarda a tela).
+   - Login sem internet: vale para quem já entrou neste celular com internet (a senha é conferida
+     por um código guardado no aparelho, nunca a senha em si).
+   - Lançamentos de campo feitos sem internet ficam guardados no celular, com as fotos,
+     e são enviados sozinhos quando a internet volta.
+   ========================================================= */
+const OFFLINE_OK = !NO_GOOGLE;
+const semRede = e => /Sem conexão|Failed to fetch|NetworkError|Load failed/i.test((e && e.message) || '') || !navigator.onLine;
+const chaveUsuario = () => (S.usuario ? S.usuario.nome : '') + '@' + (S.estacaoSessao || '');
+let _idb = null;
+function idb() {
+  if (_idb) return _idb;
+  _idb = new Promise((ok, erro) => {
+    const q = indexedDB.open('siges', 1);
+    q.onupgradeneeded = () => { const db = q.result; db.createObjectStore('kv'); db.createObjectStore('fila', { keyPath: 'idLocal' }); };
+    q.onsuccess = () => ok(q.result); q.onerror = () => erro(q.error);
+  });
+  return _idb;
+}
+async function idbOp(loja, modo, fn) {
+  const db = await idb();
+  return new Promise((ok, erro) => { const t = db.transaction(loja, modo); const r = fn(t.objectStore(loja)); t.oncomplete = () => ok(r && r.result); t.onerror = () => erro(t.error); });
+}
+const kvSet = (k, v) => idbOp('kv', 'readwrite', st => st.put(v, k));
+const kvGet = k => idbOp('kv', 'readonly', st => st.get(k));
+const filaTodos = () => idbOp('fila', 'readonly', st => st.getAll()).then(l => (l || []).sort((a, b) => a.criadoEm - b.criadoEm));
+const filaRemover = id => idbOp('fila', 'readwrite', st => st.delete(id));
+async function hashSenha(nome, senha, estacao) {
+  const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode('siges|' + nome + '|' + estacao + '|' + senha));
+  return Array.from(new Uint8Array(b)).map(x => x.toString(16).padStart(2, '0')).join('');
+}
+async function guardarAcessoOffline(nome, senha, estacao, r) {
+  try {
+    const a = ler('ep_acessos') || {};
+    a[nome + '@' + estacao] = { h: await hashSenha(nome, senha, estacao), usuario: r.usuario, token: r.token, em: Date.now() };
+    guardar('ep_acessos', a); S.estacaoSessao = estacao;
+  } catch (e) { }
+}
+async function entrarOffline(nome, senha, estacao) {
+  const a = (ler('ep_acessos') || {})[nome + '@' + estacao];
+  if (!a) return toast('Sem internet. Para usar o app sem internet, entre uma vez com internet neste celular.', true);
+  if (a.h !== await hashSenha(nome, senha, estacao)) return toast('Senha incorreta.', true);
+  S.token = a.token; S.usuario = a.usuario; S.estacaoSessao = estacao; S.offline = true;
+  const d = await kvGet('dados_' + nome + '@' + estacao).catch(() => null);
+  if (!d) return toast('Sem internet e sem dados guardados neste celular. Entre uma vez com internet.', true);
+  S.d = d; S.usuario = d.usuario || a.usuario; S.regs = d.rows.map(paraObj);
+  await juntarPendentes(); ordenar();
+  entrarApp(); avisoOffline();
+  toast('Você está sem internet. Os lançamentos ficam guardados e serão enviados quando a internet voltar.');
+}
+async function guardarPendente(r) {
+  const idLocal = Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+  r.IdLocal = idLocal;
+  await idbOp('fila', 'readwrite', st => st.put({ idLocal, chave: chaveUsuario(), criadoEm: Date.now(), registro: r }));
+  S.regs.push(linhaPendente({ idLocal, registro: r }));
+  ordenar();
+}
+function linhaPendente(p) {
+  const r = p.registro, o = {};
+  S.d.cols.forEach(c => o[c] = r[c] != null && typeof r[c] !== 'object' ? String(r[c]) : '');
+  o.ID = 'PEND-' + p.idLocal; o.LancadoPor = S.usuario ? S.usuario.nome : ''; o.LancadoEm = '9999';
+  o._pendente = true; o._idLocal = p.idLocal; o._busca = semAcento(Object.values(o).join(' '));
+  return o;
+}
+async function juntarPendentes() {
+  const fila = await filaTodos().catch(() => []);
+  S.regs = S.regs.filter(x => !x._pendente).concat(fila.filter(p => p.chave === chaveUsuario()).map(linhaPendente));
+}
+async function avisoOffline() {
+  if (!OFFLINE_OK) return;
+  const n = (await filaTodos().catch(() => [])).filter(p => p.chave === chaveUsuario()).length;
+  let b = $('barraOffline');
+  const semNet = S.offline || !navigator.onLine;
+  if (!S.usuario || (!n && !semNet)) { if (b) b.remove(); return; }
+  if (!b) { b = document.createElement('div'); b.id = 'barraOffline'; document.body.appendChild(b); }
+  b.innerHTML = (semNet ? '📴 Sem internet' : '🔄 Conectado') + (n ? ' • ' + n + ' lançamento(s) aguardando envio' : '') +
+    (!semNet && n ? ' <button type="button" onclick="sincronizar(true)">Enviar agora</button>' : '');
+}
+async function sincronizar(manual) {
+  if (!OFFLINE_OK || S.sincronizando || !S.token || !navigator.onLine) return;
+  const fila = (await filaTodos().catch(() => [])).filter(p => p.chave === chaveUsuario());
+  if (!fila.length) { S.offline = false; avisoOffline(); return; }
+  S.sincronizando = true; let ok = 0, erro = '';
+  try {
+    for (const p of fila) {
+      try {
+        const linha = await api('salvarRegistro', S.token, p.registro);
+        await filaRemover(p.idLocal);
+        const novo = paraObj(linha);
+        S.regs = S.regs.filter(x => x._idLocal !== p.idLocal && x.ID !== novo.ID); S.regs.push(novo); ok++;
+      } catch (e) {
+        if (semRede(e)) { erro = 'rede'; break; }
+        if (/SESSAO_EXPIRADA/.test(e.message)) { erro = 'sessao'; break; }
+        erro = e.message;   /* erro do próprio lançamento: fica guardado e segue para o próximo */
+      }
+    }
+  } finally { S.sincronizando = false; }
+  if (ok) { S.offline = false; ordenar(); if (S.pag === 'lanc') renderLanc(); toast(ok + ' lançamento(s) feito(s) sem internet foram enviados.'); }
+  if (erro === 'sessao') toast('A internet voltou, mas sua sessão expirou. Saia e entre de novo para enviar os lançamentos guardados.', true);
+  else if (erro && erro !== 'rede' && manual) toast('Um lançamento guardado não pôde ser enviado: ' + erro, true);
+  avisoOffline();
+}
+if (OFFLINE_OK) {
+  window.addEventListener('online', () => { avisoOffline(); setTimeout(() => sincronizar(), 1500); });
+  window.addEventListener('offline', avisoOffline);
+  setInterval(() => sincronizar(), 60000);
+  if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => { });
+}
+
+/* =========================================================
    LOGIN
    ========================================================= */
 async function iniciar() {
   carregando(true);
   try {
-    S.info = await api('getInfoPublica');
+    try { S.info = await api('getInfoPublica'); if (OFFLINE_OK) guardar('ep_info', S.info); }
+    catch (e) { if (!(OFFLINE_OK && semRede(e) && ler('ep_info'))) throw e; S.info = ler('ep_info'); avisoOffline(); }
     aplicarMarca(S.info);
     /* Sempre pede login ao abrir o app (a sessão não fica guardada no aparelho) */
     guardar('ep_sessao', null);
@@ -646,17 +762,22 @@ async function entrar() {
   if (!/^\d{4}$/.test(senha)) return toast('Digite a senha de 4 dígitos.', true);
   carregando(true);
   try {
-    const r = await api('login', nome, senha, estacao);
+    let r;
+    try { r = await api('login', nome, senha, estacao); }
+    catch (e) { if (OFFLINE_OK && semRede(e)) return await entrarOffline(nome, senha, estacao); throw e; }
+    if (OFFLINE_OK) await guardarAcessoOffline(nome, senha, estacao, r);
     await posLogin(r);
   } catch (e) { toast(e.message, true); } finally { carregando(false); }
 }
 async function posLogin(r) {
-  S.token = r.token; S.usuario = r.usuario;
+  S.token = r.token; S.usuario = r.usuario; S.offline = false;
   guardar('ep_ultimo', r.usuario.nome);
   await carregarDados(); entrarApp();
+  if (OFFLINE_OK) sincronizar();
 }
 function sair() {
   S.token = null; S.usuario = null; S.d = null; guardar('ep_sessao', null);
+  S.offline = false; const bo = document.getElementById('barraOffline'); if (bo) bo.remove();
   $('app').classList.add('hide'); $('telaRelatorio').classList.add('hide'); $('telaLogin').classList.remove('hide');
   $('loginSenha').value = ''; $('modais').innerHTML = '';
   if (S.info) iniciarSemSessao();
@@ -766,6 +887,7 @@ async function carregarDados() {
   const d = await api('getDados', S.token);
   S.d = d; S.usuario = d.usuario;
   S.regs = d.rows.map(paraObj);
+  if (OFFLINE_OK) { await kvSet('dados_' + chaveUsuario(), d).catch(() => {}); await juntarPendentes(); }
   ordenar();
 }
 function paraObj(row) { const o = {}; S.d.cols.forEach((c, i) => o[c] = row[i] || ''); o._busca = semAcento(row.join(' ')); return o; }
@@ -860,7 +982,7 @@ function renderLanc() {
       <td style="max-width:190px">${esc(r.LinhaCodigo)}${r.LinhaCodigo ? ' - ' : ''}${esc(r.LinhaNome)}</td>`}
       <td style="max-width:${soOc ? 520 : 300}px">${soOc && r.Categoria ? '<b>' + esc(r.Categoria) + ':</b> ' : ''}${esc(descRegistro(r))}</td>
       <td>${arqs.length ? '📎 ' + arqs.length : '—'}</td>
-      <td>${lancBR(r.LancadoEm)}</td>
+      <td>${r._pendente ? '<span class="pendTag">⏳ AGUARDANDO INTERNET</span>' : lancBR(r.LancadoEm)}</td>
       <td style="max-width:110px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(r.LancadoPor)}</td>
       <td class="acoes">
         <button class="ic" title="Ver" onclick="verRegistro('${r.ID}')"><svg class="i" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg></button>
@@ -1347,7 +1469,18 @@ async function salvarForm() {
   if (t === 'Frota Reguladora' && !(Number(r.CatFinal) >= Number(r.CatInicial))) return toast('A catraca final deve ser maior ou igual à inicial.', true);
   $('fSalvar').disabled = true; carregando(true);
   try {
-    const linha = await api('salvarRegistro', S.token, r);
+    let linha;
+    if (OFFLINE_OK && !F.id && (S.offline || !navigator.onLine)) linha = null;
+    else {
+      try { linha = await api('salvarRegistro', S.token, r); }
+      catch (e) { if (OFFLINE_OK && !F.id && semRede(e)) linha = null; else throw e; }
+    }
+    if (linha === null) {
+      await guardarPendente(r);
+      fecharModal(); renderLanc(); avisoOffline();
+      toast('Sem internet: lançamento guardado no celular. Será enviado sozinho quando a internet voltar.');
+      return;
+    }
     const novo = paraObj(linha);
     const i = S.regs.findIndex(x => x.ID === novo.ID);
     if (i >= 0) S.regs[i] = novo; else S.regs.push(novo);
@@ -1356,9 +1489,13 @@ async function salvarForm() {
   } catch (e) { toast(e.message, true); if ($('fSalvar')) $('fSalvar').disabled = false; }
   finally { carregando(false); }
 }
-function editarRegistro(id) { const r = porId(id); if (r) abrirForm(r.Tipo, r); }
+function editarRegistro(id) { const r = porId(id); if (!r) return; if (r._pendente) return toast('Este lançamento ainda não foi enviado. Ele poderá ser editado depois que a internet voltar.', true); abrirForm(r.Tipo, r); }
 async function excluir(id) {
   const r = porId(id); if (!r) return;
+  if (r._pendente) {
+    if (!await confirmar('Descartar este lançamento que ainda não foi enviado? Ele será apagado do celular.')) return;
+    await filaRemover(r._idLocal); S.regs = S.regs.filter(x => x.ID !== id); renderLanc(); avisoOffline(); return toast('Lançamento descartado.');
+  }
   if (!await confirmar('Excluir este registro de ' + r.Tipo + ' (' + dataBR(r.Data) + ')? Essa ação não pode ser desfeita.')) return;
   carregando(true);
   try { await api('excluirRegistro', S.token, id); S.regs = S.regs.filter(x => x.ID !== id); renderLanc(); toast('Registro excluído.'); }
