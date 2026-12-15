@@ -308,6 +308,18 @@ table.gvt tr.gvClic:hover td{background:#eef2ff}
   .modal{max-height:92vh;overflow-y:auto}
 }
 @media (max-width:480px){.kpis{grid-template-columns:1fr}}
+/* Celular: formulários em tela cheia, com título e botões fixos (não somem ao rolar) */
+@media (max-width:700px){
+  .fundoModal{padding:0}
+  .modal:not(.peq){max-width:none;width:100%;height:100%;max-height:none;border-radius:0;padding:0 18px;box-shadow:none}
+  .modal:not(.peq) > h3:first-of-type{position:sticky;top:0;z-index:3;background:#f8fafc;margin:0 -18px 16px;padding:18px 56px 14px 18px;border-bottom:1px solid #e2e8f0;font-size:18px}
+  .modal:not(.peq) > .fechar{position:fixed;top:12px;right:10px;z-index:4;padding:8px}
+  .modal:not(.peq) .rodape{position:sticky;bottom:0;z-index:3;background:#f8fafc;margin:20px -18px 0;padding:12px 18px calc(12px + env(safe-area-inset-bottom));border-top:1px solid #e2e8f0}
+  .modal:not(.peq) .rodape .btn{flex:1;justify-content:center;padding:13px 10px}
+  .modal .grade{gap:14px}
+  .modal .inp{font-size:16px;padding:12px 13px}
+  .modal.peq{width:calc(100% - 28px);max-height:88vh}
+}
 
 /* ===== Login por estação + Modo Evento ===== */
 .evFundo{position:fixed;inset:0;background:rgba(10,15,35,.62);backdrop-filter:blur(2px);z-index:80}
