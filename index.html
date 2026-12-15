@@ -309,6 +309,16 @@ table.gvt tr.gvClic:hover td{background:#eef2ff}
 }
 @media (max-width:480px){.kpis{grid-template-columns:1fr}}
 /* Sem internet */
+.statusRede{margin-left:auto;display:inline-flex;align-items:center;gap:7px;border-radius:999px;padding:6px 12px;font:700 12.5px Inter,sans-serif;border:1px solid transparent;cursor:pointer;white-space:nowrap}
+.statusRede i{width:9px;height:9px;border-radius:50%;flex:0 0 9px}
+.statusRede.on{background:rgba(34,197,94,.16);color:#86efac;border-color:rgba(34,197,94,.45)}
+.statusRede.on i{background:#22c55e;box-shadow:0 0 0 3px rgba(34,197,94,.25)}
+.statusRede.off{background:rgba(239,68,68,.18);color:#fecaca;border-color:rgba(239,68,68,.55)}
+.statusRede.off i{background:#ef4444;box-shadow:0 0 0 3px rgba(239,68,68,.25);animation:piscaRede 1.4s infinite}
+.statusRede.env{background:rgba(245,197,11,.16);color:#fde68a;border-color:rgba(245,197,11,.5)}
+.statusRede.env i{background:#f5c50b;animation:piscaRede 1s infinite}
+@keyframes piscaRede{50%{opacity:.35}}
+@media (max-width:700px){.statusRede{padding:5px 10px;font-size:11.5px;gap:6px}.marca{min-width:0;overflow:hidden}#tituloTopo{overflow:hidden;text-overflow:ellipsis}}
 .pendTag{display:inline-block;background:#fef3c7;color:#92400e;border:1px solid #fcd34d;border-radius:999px;padding:2px 8px;font:700 10.5px Inter,sans-serif;white-space:nowrap}
 #barraOffline{position:fixed;left:50%;bottom:14px;transform:translateX(-50%);z-index:95;background:#1b2650;color:#fff;border-radius:999px;padding:9px 16px;font:600 13px Inter,sans-serif;box-shadow:0 8px 24px rgba(0,0,0,.3);display:flex;gap:10px;align-items:center;max-width:calc(100% - 24px)}
 #barraOffline button{background:#f5c50b;color:#1b2650;border:0;border-radius:999px;padding:5px 12px;font:700 12px Inter,sans-serif}
@@ -421,6 +431,7 @@ table.peT{width:100%;border-collapse:collapse;font-size:13px}.peT th,.peT td{pad
     <div class="topo">
       <button class="mlBtn" id="btnMenu" title="Mostrar ou recolher o menu"><svg class="i" viewBox="0 0 24 24"><path d="M3 6h18M3 12h18M3 18h18"/></svg></button>
       <div class="marca"><div class="logoMini" id="logoTopo"></div><span id="tituloTopo">ESTAÇÃO PIRAJÁ</span></div>
+      <button type="button" class="statusRede hide" id="statusRede" onclick="clicarStatusRede()"><i></i><span>Online</span></button>
     </div>
   </header>
   <aside class="menuLat" id="menuLat">
@@ -607,7 +618,12 @@ function api(fn, ...args) {
   if (NO_GOOGLE) return new Promise((res, rej) => { google.script.run.withSuccessHandler(res).withFailureHandler(e => rej(falhou(e)))[fn](...args); });
   return fetch(API_URL, { method: 'POST', body: JSON.stringify({ fn: fn, args: args }), redirect: 'follow' })
     .then(r => { if (!r.ok) throw new Error('Servidor respondeu ' + r.status); return r.json(); })
-    .catch(e => { throw falhou(/Failed to fetch|NetworkError|Load failed/i.test(e.message) ? new Error('Sem conexão com o servidor. Verifique a internet e tente de novo.') : e); })
+    .then(o => { if (S.redeOk !== true) { S.redeOk = true; if (S.offline && S.token) S.offline = false; if (typeof avisoOffline === 'function') avisoOffline(); } return o; })
+    .catch(e => {
+      const rede = /Failed to fetch|NetworkError|Load failed/i.test(e.message);
+      if (rede && S.redeOk !== false) { S.redeOk = false; if (typeof avisoOffline === 'function') avisoOffline(); }
+      throw falhou(rede ? new Error('Sem conexão com o servidor. Verifique a internet e tente de novo.') : e);
+    })
     .then(o => { if (!o.ok) throw falhou(new Error(o.erro)); return o.r; });
 }
 function carregando(on) { $('carregando').classList.toggle('hide', !on); }
@@ -695,21 +711,30 @@ async function juntarPendentes() {
   const fila = await filaTodos().catch(() => []);
   S.regs = S.regs.filter(x => !x._pendente).concat(fila.filter(p => p.chave === chaveUsuario()).map(linhaPendente));
 }
+/* Selo no topo: verde = online, vermelho = offline, amarelo = enviando lançamentos guardados */
 async function avisoOffline() {
-  if (!OFFLINE_OK) return;
+  const el = $('statusRede'); if (!el) return;
+  if (!OFFLINE_OK || !S.usuario) { el.classList.add('hide'); return; }
   const n = (await filaTodos().catch(() => [])).filter(p => p.chave === chaveUsuario()).length;
-  let b = $('barraOffline');
-  const semNet = S.offline || !navigator.onLine;
-  if (!S.usuario || (!n && !semNet)) { if (b) b.remove(); return; }
-  if (!b) { b = document.createElement('div'); b.id = 'barraOffline'; document.body.appendChild(b); }
-  b.innerHTML = (semNet ? '📴 Sem internet' : '🔄 Conectado') + (n ? ' • ' + n + ' lançamento(s) aguardando envio' : '') +
-    (!semNet && n ? ' <button type="button" onclick="sincronizar(true)">Enviar agora</button>' : '');
+  const semNet = S.offline || !navigator.onLine || S.redeOk === false;
+  el.classList.remove('hide', 'on', 'off', 'env');
+  if (semNet) { el.classList.add('off'); el.querySelector('span').textContent = 'Offline' + (n ? ' (' + n + ')' : ''); }
+  else if (n || S.sincronizando) { el.classList.add('env'); el.querySelector('span').textContent = 'Enviando' + (n ? ' (' + n + ')' : ''); }
+  else { el.classList.add('on'); el.querySelector('span').textContent = 'Online'; }
+  el.title = semNet ? 'Sem internet. Lançamentos ficam guardados no celular.' : n ? n + ' lançamento(s) aguardando envio' : 'Conectado';
+}
+async function clicarStatusRede() {
+  const n = (await filaTodos().catch(() => [])).filter(p => p.chave === chaveUsuario()).length;
+  const semNet = S.offline || !navigator.onLine || S.redeOk === false;
+  if (semNet) return toast('Você está OFFLINE. Pode lançar normalmente: ' + (n ? n + ' lançamento(s) guardado(s), ' : 'os lançamentos ficam guardados no celular e ') + 'serão enviados quando a internet voltar.');
+  if (n) { toast('Enviando ' + n + ' lançamento(s) guardado(s)...'); return sincronizar(true); }
+  toast('Você está ONLINE. Tudo enviado.');
 }
 async function sincronizar(manual) {
   if (!OFFLINE_OK || S.sincronizando || !S.token || !navigator.onLine) return;
   const fila = (await filaTodos().catch(() => [])).filter(p => p.chave === chaveUsuario());
   if (!fila.length) { S.offline = false; avisoOffline(); return; }
-  S.sincronizando = true; let ok = 0, erro = '';
+  S.sincronizando = true; avisoOffline(); let ok = 0, erro = '';
   try {
     for (const p of fila) {
       try {
@@ -730,7 +755,7 @@ async function sincronizar(manual) {
   avisoOffline();
 }
 if (OFFLINE_OK) {
-  window.addEventListener('online', () => { avisoOffline(); setTimeout(() => sincronizar(), 1500); });
+  window.addEventListener('online', () => { S.redeOk = null; avisoOffline(); setTimeout(() => sincronizar(), 1500); });
   window.addEventListener('offline', avisoOffline);
   setInterval(() => sincronizar(), 60000);
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => { });
@@ -777,7 +802,7 @@ async function posLogin(r) {
 }
 function sair() {
   S.token = null; S.usuario = null; S.d = null; guardar('ep_sessao', null);
-  S.offline = false; const bo = document.getElementById('barraOffline'); if (bo) bo.remove();
+  S.offline = false; const bo = document.getElementById('statusRede'); if (bo) bo.classList.add('hide');
   $('app').classList.add('hide'); $('telaRelatorio').classList.add('hide'); $('telaLogin').classList.remove('hide');
   $('loginSenha').value = ''; $('modais').innerHTML = '';
   if (S.info) iniciarSemSessao();
@@ -908,6 +933,7 @@ function entrarApp() {
   irPara('lanc');
   if (S.d.evento) mostrarCardEvento();
   setTimeout(oferecerRascunho, 300);
+  if (OFFLINE_OK) avisoOffline();
 }
 function irPara(p) {
   if (p !== 'lanc' && p !== 'viag' && !isAdmin()) p = 'lanc';
