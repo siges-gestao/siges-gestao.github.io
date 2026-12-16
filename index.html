@@ -3021,6 +3021,9 @@ const GV_TIPOS = ['Dia útil', 'Sábado', 'Domingo'];
 const GV_DIAS = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
 const gvMin = h => { const m = /(\d{1,2}):(\d{2})/.exec(String(h || '')); return m ? (+m[1]) * 60 + (+m[2]) : -1; };
 const gvOrd = m => m < 0 ? -1 : (m < 180 ? m + 1440 : m);            // madrugada conta como fim do dia
+const GV_FIM_OPERACAO = 1440 + 60;   /* 01:00 da madrugada: limite em que os ônibus recolhem (na ordem do dia de operação) */
+const GV_PAUSA_MIN = 90;            /* intervalo programado acima disso (ou 3x o normal da linha) é pausa da linha, não espera */
+const GV_INICIO_MADRUGADA = 180;     /* 03:00: a partir daqui já é a manhã do dia (1ª saída 04:00, 04:30...) */
 const gvHM = m => m < 0 ? '' : String(Math.floor(m / 60) % 24).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0');
 const gvIsoDe = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
 const gvSomar = (iso, n) => { const d = new Date(iso + 'T12:00'); d.setDate(d.getDate() + n); return gvIsoDe(d); };
@@ -3156,16 +3159,31 @@ function gvCalc() {
   Object.keys(grupos).forEach(k => {
     const g = grupos[k];
     const o = iv[g.l] = iv[g.l] || { sg: 0, ng: 0, maxP: 0, sr: 0, nr: 0, maxR: 0, maxRd: '', maxRh: -1 };
-    const p = g.p.sort((a, b) => a - b), f = g.f.sort((a, b) => a - b);
+    /* Janela de operação da linha no dia: da 1ª saída da manhã (carta horária) até no máximo 01:00, quando os
+       ônibus já recolheram à garagem. O intervalo da madrugada (depois da 01:00 até a 1ª saída do dia) não é
+       espera de passageiro e não entra no intervalo nem na "maior espera sem saída". */
+    const manha = g.p.filter(x => x >= GV_INICIO_MADRUGADA && x < GV_FIM_OPERACAO);
+    const ini = manha.length ? Math.min.apply(null, manha) : GV_INICIO_MADRUGADA;
+    const dentro = x => x >= ini && x <= GV_FIM_OPERACAO;
+    const p = g.p.filter(dentro).sort((a, b) => a - b), f = g.f.filter(dentro).sort((a, b) => a - b);
     for (let i = 1; i < p.length; i++) { const x = p[i] - p[i - 1]; if (x <= 0) continue; o.sg += x; o.ng++; if (x > o.maxP) o.maxP = x; }
     if (!p.length) return;
     const seq = f.slice();
-    if (!seq.length || seq[0] > p[0]) seq.unshift(p[0]);
+    if (!seq.length || seq[0] > p[0]) seq.unshift(p[0]);   /* a 1ª saída programada não saiu: a espera começa nela */
     if (seq[seq.length - 1] < p[p.length - 1]) seq.push(p[p.length - 1]);
+    /* Pausa programada: intervalo da carta horária sem nenhuma saída e bem maior que o normal da linha
+       (ex.: linha que só roda nos picos). Nesse trecho não há horário programado, então não conta como espera. */
+    const difs = []; for (let k = 1; k < p.length; k++) if (p[k] > p[k - 1]) difs.push(p[k] - p[k - 1]);
+    const med = difs.length ? difs.slice().sort((x, y) => x - y)[Math.floor(difs.length / 2)] : 0;
+    const limPausa = Math.max(GV_PAUSA_MIN, 3 * med);
+    const pausas = []; for (let k = 1; k < p.length; k++) if (p[k] - p[k - 1] > limPausa) pausas.push([p[k - 1], p[k]]);
     for (let i = 1; i < seq.length; i++) {
-      const x = seq[i] - seq[i - 1]; if (x <= 0) continue;
+      const a = seq[i - 1], b = seq[i], x = b - a; if (x <= 0) continue;
       o.sr += x; o.nr++;
-      if (x > o.maxR) { o.maxR = x; o.maxRd = D.datas[g.d]; o.maxRh = seq[i - 1]; }
+      let fora = 0, ini2 = a;
+      pausas.forEach(([pa, pb]) => { const s1 = Math.max(a, pa), s2 = Math.min(b, pb); if (s2 > s1) { fora += s2 - s1; if (s1 <= ini2 && s2 > ini2) ini2 = s2; } });
+      const espera = x - fora;   /* só o tempo em que havia horário programado */
+      if (espera > o.maxR) { o.maxR = espera; o.maxRd = D.datas[g.d]; o.maxRh = ini2; }
     }
   });
   const linhas = Object.keys(porLinha).map(k => {
@@ -3255,7 +3273,7 @@ function gvRenderInd() {
     { t: 'Atraso méd.', n: 1, s: x => gvAtrMed(x), h: x => x.A ? gvF1(gvAtrMed(x)) + ' min' : '–' }
   ];
   h += `<div class="card gvBloco"><h4>Por empresa</h4>` + gvTab('emp', [{ t: 'Empresa', s: x => x.e, h: x => gvTagEmp(x.e) }].concat(colsBase), R.emps, { i: 0, d: 1 }) + `</div>`;
-  h += `<div class="card gvBloco"><h4>Por linha <small style="font-family:Inter;font-weight:400;color:#64748b">Intervalo = tempo entre saídas. Maior espera = maior tempo sem nenhuma saída da linha no dia.</small></h4>` +
+  h += `<div class="card gvBloco"><h4>Por linha <small style="font-family:Inter;font-weight:400;color:#64748b">Intervalo = tempo entre saídas. Maior espera = maior tempo sem saída quando havia horário programado (não conta a madrugada nem as pausas da carta horária).</small></h4>` +
     gvTab('lin', [{ t: 'Linha', s: x => x.c, h: x => gvLinhaHTML(x.c) }, { t: 'Empresa', s: x => x.e, h: x => gvTagEmp(x.e) }].concat(colsBase.slice(0, 4),
       [{ t: 'Interv. previsto', n: 1, s: x => x.ivPrev, h: x => x.ivPrev ? Math.round(x.ivPrev) + ' min' : '–' },
        { t: 'Interv. real', n: 1, s: x => x.ivReal, h: x => x.ivReal ? Math.round(x.ivReal) + ' min' : '–' },
