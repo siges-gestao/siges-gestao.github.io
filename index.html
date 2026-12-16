@@ -1105,9 +1105,8 @@ function abrirForm(tipo, r) {
       campo('Nome da Linha', inp('fLinhaNome', r.LinhaNome, 'readonly')) +
       campo('Data *', inp('fData', r.Data || hojeISO(), 'type="date"')) +
       campo('Hora *', inp('fHora', r.Hora, 'type="time"')) +
-      campo('Cód. do Motivo', `<select class="inp" id="fMotCod"><option value="">Selecione o código</option>${MOTIVOS_FROTA.map(([c, m]) =>
-        `<option value="${c}"${String(r.Codigo) === c ? ' selected' : ''}>${c} - ${esc(m)}</option>`).join('')}</select>`) +
-      campo('Motivo', inp('fMotivo', motivoFrota(r.Codigo) || r.Descricao, 'readonly placeholder="Preenchido pelo código"')) +
+      campo('Código do Motivo', `<select class="inp" id="fMotCod"><option value="">Selecione o código do motivo</option>${MOTIVOS_FROTA.map(([c, m]) =>
+        `<option value="${c}"${String(r.Codigo) === c ? ' selected' : ''}>${c} - ${esc(m)}</option>`).join('')}</select>`, 'full') +
       campo('Cat. Inicial *', inp('fCatIni', r.CatInicial, 'placeholder="Ex: 12000" inputmode="numeric"')) +
       campo('Cat. Final *', inp('fCatFim', r.CatFinal, 'placeholder="Ex: 12045" inputmode="numeric"')) +
       campo('Qtd Passageiros Transportados', inp('fPax', r.Passageiros, 'readonly placeholder="Calculado automaticamente"')) +
@@ -1128,7 +1127,6 @@ function abrirForm(tipo, r) {
   });
   if (l) l.addEventListener('change', atualizaNome);
   if ($('fMotCod')) $('fMotCod').addEventListener('change', () => {
-    $('fMotivo').value = motivoFrota($('fMotCod').value);
     if ($('fMotCod').value === '50') { toast('Código 50: especifique o motivo no campo Observação.'); $('fObs').focus(); }
   });
   if ($('fCatIni')) {
