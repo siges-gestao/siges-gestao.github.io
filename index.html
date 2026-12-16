@@ -985,7 +985,7 @@ function filtrar(f, tiposPermitidos) {
    ========================================================= */
 function descRegistro(r) {
   if (r.Tipo === 'Infração') return [r.Subtipo, [r.Codigo, r.Descricao].filter(Boolean).join(' - ')].filter(Boolean).join(' • ');
-  if (r.Tipo === 'Frota Reguladora') return (r.Passageiros || '?') + ' PASSAGEIROS' + (r.CatInicial ? ' (CAT. ' + r.CatInicial + ' → ' + r.CatFinal + ')' : '') + (r.Observacao ? ' • ' + r.Observacao : '');
+  if (r.Tipo === 'Frota Reguladora') return (r.Codigo ? 'MOTIVO ' + r.Codigo + ' - ' + (motivoFrota(r.Codigo) || r.Descricao) + ' • ' : '') + (r.Passageiros || '?') + ' PASSAGEIROS' + (r.CatInicial ? ' (CAT. ' + r.CatInicial + ' → ' + r.CatFinal + ')' : '') + (r.Observacao ? ' • ' + r.Observacao : '');
   const t = r.Descricao || '';
   return t.length > 140 ? t.slice(0, 140) + '…' : t;
 }
@@ -1105,6 +1105,9 @@ function abrirForm(tipo, r) {
       campo('Nome da Linha', inp('fLinhaNome', r.LinhaNome, 'readonly')) +
       campo('Data *', inp('fData', r.Data || hojeISO(), 'type="date"')) +
       campo('Hora *', inp('fHora', r.Hora, 'type="time"')) +
+      campo('Cód. do Motivo', `<select class="inp" id="fMotCod"><option value="">Selecione o código</option>${MOTIVOS_FROTA.map(([c, m]) =>
+        `<option value="${c}"${String(r.Codigo) === c ? ' selected' : ''}>${c} - ${esc(m)}</option>`).join('')}</select>`) +
+      campo('Motivo', inp('fMotivo', motivoFrota(r.Codigo) || r.Descricao, 'readonly placeholder="Preenchido pelo código"')) +
       campo('Cat. Inicial *', inp('fCatIni', r.CatInicial, 'placeholder="Ex: 12000" inputmode="numeric"')) +
       campo('Cat. Final *', inp('fCatFim', r.CatFinal, 'placeholder="Ex: 12045" inputmode="numeric"')) +
       campo('Qtd Passageiros Transportados', inp('fPax', r.Passageiros, 'readonly placeholder="Calculado automaticamente"')) +
@@ -1124,6 +1127,10 @@ function abrirForm(tipo, r) {
       if (sel && !linhasDaEmpresa(emp).some(k => k.codigo === sel)) l.value = ''; atualizaNome(); }
   });
   if (l) l.addEventListener('change', atualizaNome);
+  if ($('fMotCod')) $('fMotCod').addEventListener('change', () => {
+    $('fMotivo').value = motivoFrota($('fMotCod').value);
+    if ($('fMotCod').value === '50') { toast('Código 50: especifique o motivo no campo Observação.'); $('fObs').focus(); }
+  });
   if ($('fCatIni')) {
     const calc = () => { const a = Number($('fCatIni').value), b = Number($('fCatFim').value);
       $('fPax').value = ($('fCatIni').value && $('fCatFim').value && !isNaN(a) && !isNaN(b) && b >= a) ? (b - a) : ''; };
@@ -1463,6 +1470,12 @@ function lerArquivo(file) {
   });
 }
 const val = id => $(id) ? $(id).value.trim() : '';
+/* Códigos de motivo da frota reguladora (tabela da SEMOB) */
+const MOTIVOS_FROTA = [['1', 'RECOLHIMENTO PROGRAMADO'], ['2', 'FALTA/ATRASO (MOT/COB)'], ['3', 'ATRASO SOLT./DÉFICIT FROTA'],
+  ['4', 'DEFEITO VEÍCULO'], ['8', 'SOCORRO VEÍCULO'], ['9', 'ACIDENTE/COLISÃO'], ['10', 'REMANEJAMENTO'], ['11', 'APREENSÃO/FISCALIZ. AÇÃO'],
+  ['12', 'APREENSÃO POLICIAL'], ['13', 'ASSALTO'], ['14', 'MANIFESTAÇÃO'], ['16', 'CAFÉ'], ['17', 'DEMANDA'],
+  ['19', 'ATRASO PERCUR./CONGEST.'], ['50', 'OUTRAS/ESPECIFICAR']];
+const motivoFrota = c => { const x = MOTIVOS_FROTA.find(m => m[0] === String(c || '')); return x ? x[1] : ''; };
 async function salvarForm() {
   const t = F.tipo;
   const r = { ID: F.id, Tipo: t, Data: val('fData'), Hora: val('fHora'), Ordem: val('fOrdem'), Empresa: val('fEmpresa'),
@@ -1493,6 +1506,10 @@ async function salvarForm() {
   if (r.LinhaCodigo && r.Empresa && !linhasDaEmpresa(r.Empresa).some(k => k.codigo === r.LinhaCodigo) && !(F.id && porId(F.id).LinhaCodigo === r.LinhaCodigo))
     return toast('A linha ' + r.LinhaCodigo + ' não está atribuída à empresa ' + r.Empresa + '.', true);
   if (t === 'Frota Reguladora' && !(Number(r.CatFinal) >= Number(r.CatInicial))) return toast('A catraca final deve ser maior ou igual à inicial.', true);
+  if (t === 'Frota Reguladora') {
+    r.Codigo = val('fMotCod'); r.Descricao = motivoFrota(r.Codigo);
+    if (r.Codigo === '50' && !r.Observacao) return toast('Código 50 (outras): especifique o motivo no campo Observação.', true);
+  }
   $('fSalvar').disabled = true; carregando(true);
   try {
     let linha;
@@ -2210,7 +2227,7 @@ async function exportarExcel() {
     add('Avarias', ord.filter(r => r.Tipo === 'Avaria').map(r => Object.assign(base(r), { 'Nº Ordem': r.Ordem, 'Empresa': r.Empresa, 'Linha': r.LinhaCodigo, 'Nome da linha': r.LinhaNome, 'Avaria': r.Descricao, 'Categoria': r.Categoria }, fim(r))));
     add('Infrações', ord.filter(r => r.Tipo === 'Infração').map(r => Object.assign(base(r), { 'Tipo': r.Subtipo, 'Nº Ordem': r.Ordem, 'Placa': r.Placa, 'Empresa': r.Empresa, 'Linha': r.LinhaCodigo, 'Código': r.Codigo, 'Infração': r.Descricao, 'Observação': r.Observacao }, fim(r))));
     add('Ocorrências', ord.filter(r => r.Tipo === 'Ocorrência').map(r => Object.assign(base(r), { 'Categoria': r.Categoria, 'Ocorrência': r.Descricao, 'Observação': r.Observacao }, fim(r))));
-    add('Frota Reguladora', ord.filter(r => r.Tipo === 'Frota Reguladora').map(r => Object.assign(base(r), { 'Nº Ordem': r.Ordem, 'Empresa': r.Empresa, 'Linha': r.LinhaCodigo, 'Nome da linha': r.LinhaNome, 'Cat. inicial': r.CatInicial, 'Cat. final': r.CatFinal, 'Passageiros': Number(r.Passageiros) || r.Passageiros, 'Observação': r.Observacao }, fim(r))));
+    add('Frota Reguladora', ord.filter(r => r.Tipo === 'Frota Reguladora').map(r => Object.assign(base(r), { 'Nº Ordem': r.Ordem, 'Empresa': r.Empresa, 'Linha': r.LinhaCodigo, 'Nome da linha': r.LinhaNome, 'Cat. inicial': r.CatInicial, 'Cat. final': r.CatFinal, 'Passageiros': Number(r.Passageiros) || r.Passageiros, 'Cód. motivo': r.Codigo, 'Motivo': motivoFrota(r.Codigo) || r.Descricao, 'Observação': r.Observacao }, fim(r))));
     add('Dados Gerais', dg.map(x => { const o = { 'Data': dataBR(x.Data) }; CAMPOS_DG.forEach(([k, l]) => o[l] = x[k]); o['Lançado por'] = x.LancadoPor; return o; }));
     XLSX.writeFile(wb, 'Estacao_Piraja_' + hojeISO() + '.xlsx');
   } catch (e) { toast(e.message, true); } finally { carregando(false); }
