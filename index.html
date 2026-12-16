@@ -45,6 +45,18 @@ svg.i{width:16px;height:16px;stroke:currentColor;fill:none;stroke-width:2;stroke
 .btnZap{background:#25d366;color:#fff}.btnZap:hover{background:#1ebe5b}
 .relBtns{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
 .relBtns .btn{padding:7px 11px;font-size:12px;font-family:Inter;font-weight:700;white-space:nowrap}
+table.reg.relDia{min-width:0;table-layout:auto}
+table.reg.relDia th,table.reg.relDia td{padding-left:8px;padding-right:8px}
+table.reg.relDia td.num,table.reg.relDia th.num{text-align:center}
+table.reg.relDia td.acoes{white-space:normal;width:1%}
+.relDia .relBtns{display:grid;grid-template-columns:repeat(4,auto);gap:6px;justify-content:end;align-items:center}
+.relDia .relBtns .btn{justify-content:center;padding:7px 10px}
+.relDia .relBtns .btnOk.conf{grid-column:1/-1}
+.relDia .relBtns .relAviso{grid-column:1/-1;max-width:260px;white-space:normal}
+.relDia .relIcs{display:flex;gap:2px;justify-content:flex-end}
+@media (max-width:1300px){.relDia .relBtns{grid-template-columns:minmax(118px,auto)}.relDia .relBtns .btn{white-space:normal;text-align:center}.relDia .relBtns .relAviso{max-width:170px}.relDia .relBtns .relIcs{justify-content:center}}
+@media (min-width:701px) and (max-width:1060px){table.reg.relDia th,table.reg.relDia td{padding-left:5px;padding-right:5px;font-size:11px}table.reg.relDia th{letter-spacing:0}.relDia .relBtns .btn{padding:7px 8px;font-size:11.5px}.relDia .relBtns{grid-template-columns:minmax(104px,auto)}}
+@media (max-width:700px){table.reg.relDia td.acoes{width:auto}.relDia .relBtns{display:flex;flex-wrap:wrap;justify-content:flex-start}.relDia .relBtns .btn{flex:1 1 auto}.relDia .relBtns .btnOk.conf,.relDia .relBtns .relAviso{flex-basis:100%;max-width:none}}
 .btnLink{background:none;border:0;color:#6b7280;padding:6px}.btnLink:hover{color:var(--navy)}
 .btnVerm{background:#fee2e2;color:#b91c1c}.btnVerm:hover{background:#fecaca}
 .linhaBtns{display:flex;gap:12px;margin-top:10px}
@@ -82,7 +94,7 @@ header{background:var(--navy);color:#fff;position:sticky;top:0;z-index:60;box-sh
 #app.mlRec .usuarioTopo .i.soAdmin{display:none}
 .avatar{width:34px;height:34px;border-radius:50%;border:2px solid var(--amarelo);background:#334155;display:flex;align-items:center;justify-content:center;color:#fff;font-weight:700;overflow:hidden;font-size:13px;flex-shrink:0}
 .avatar img{width:100%;height:100%;object-fit:cover}
-main{max-width:1400px;margin:0 auto;padding:24px;min-width:0}
+main{max-width:1680px;margin:0 auto;padding:24px;min-width:0}
 .tituloPag{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin:6px 0 20px}
 .tituloPag h2{margin:0;font-size:26px;font-weight:700}
 
@@ -303,6 +315,22 @@ table.gvt tr.gvClic:hover td{background:#eef2ff}
   .relBtns .btn{flex:1 1 100%;justify-content:center;padding:10px 12px;font-size:12.5px}
   .tabelaWrap{overflow-x:visible!important;background:transparent!important;border:0!important;box-shadow:none!important;padding:0!important}
 }
+/* Relatórios Diários: em telas médias (menu lateral aberto) vira cartões, sem rolagem lateral */
+@media (min-width:701px) and (max-width:940px){
+  table.reg.relDia thead{display:none}
+  table.reg.relDia, table.reg.relDia tbody{display:block}
+  table.reg.relDia tr{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:2px 14px;background:#fff;border:1px solid #cbd5e1;border-radius:12px;margin:0 0 10px;padding:10px 14px;box-shadow:0 1px 4px rgba(15,23,42,.06)}
+  table.reg.relDia td{display:block;border:0!important;padding:4px 0!important;font-size:12px!important}
+  table.reg.relDia td::before{content:attr(data-label);display:block;font-weight:700;font-size:10.5px;color:#64748b;font-family:Inter,sans-serif;margin-bottom:2px}
+  table.reg.relDia td.num{text-align:left}
+  table.reg.relDia td.vazio{grid-column:1/-1;text-align:center}
+  table.reg.relDia td.acoes{grid-column:1/-1;width:auto;border-top:1px solid #e2e8f0!important;margin-top:6px;padding-top:10px!important}
+  table.reg.relDia td.acoes::before{display:none}
+  .relDia .relBtns{display:flex!important;flex-wrap:wrap;justify-content:flex-start}
+  .relDia .relBtns .btn{flex:1 1 auto}
+  .relDia .relBtns .btnOk.conf,.relDia .relBtns .relAviso{flex-basis:100%;max-width:none!important}
+  #secRel .tabelaWrap{overflow-x:visible!important;background:transparent!important;border:0!important;box-shadow:none!important;padding:0!important}
+}
 @media (max-width:480px){
   .atalho{font-size:12px}
   .modal{max-height:92vh;overflow-y:auto}
@@ -470,8 +498,8 @@ table.peT{width:100%;border-collapse:collapse;font-size:13px}.peT th,.peT td{pad
       <div id="secRel" class="hide">
         <div id="avisoPendentes"></div>
         <div class="card tabelaWrap">
-          <table class="reg" style="min-width:900px">
-            <thead><tr><th>DATA</th><th>DIA</th><th>TURNO</th><th>AVARIAS</th><th>AUTOS</th><th>OCORRÊNCIAS</th><th>F. REGULADORA</th><th>SUPERVISOR</th><th>LANÇADO POR</th><th>SITUAÇÃO</th><th></th></tr></thead>
+          <table class="reg relDia">
+            <thead><tr><th>DATA / TURNO</th><th class="num" title="Avarias">AVAR.</th><th class="num" title="Autos de infração">AUTOS</th><th class="num" title="Ocorrências">OCORR.</th><th class="num" title="Frota reguladora">FROTA</th><th>SUPERVISOR</th><th>LANÇADO POR</th><th>SITUAÇÃO</th><th></th></tr></thead>
             <tbody id="corpoRel"></tbody>
           </table>
         </div>
@@ -1804,7 +1832,7 @@ const ehAdmin = () => S.usuario && S.usuario.perfil === 'admin';
 async function renderRelatorios() {
   const corpo = $('corpoRel');
   if (!S.relDiarios) {
-    corpo.innerHTML = '<tr><td colspan="11" class="vazio" style="font-family:Inter;text-transform:none">Carregando...</td></tr>';
+    corpo.innerHTML = '<tr><td colspan="9" class="vazio" style="font-family:Inter;text-transform:none">Carregando...</td></tr>';
     try { S.relDiarios = await api('listarRelatoriosDiarios', S.token); } catch (e) { corpo.innerHTML = ''; return toast(e.message, true); }
   }
   /* aviso para o ADM: dias com lançamentos que ainda não estão em nenhum relatório confirmado */
@@ -1825,17 +1853,17 @@ async function renderRelatorios() {
       : '<span class="tag" style="background:#e2e8f0;color:#334155">ANTIGO</span>';
     const podeMexer = ehAdmin() || rasc;
     const podeExcluir = ehAdmin() || (rasc && x.LancadoPor === S.usuario.nome);
-    const btnConf = ehAdmin() && !conf ? `<button class="btn btnOk" onclick="confirmarRelatorioDiario('${x.ID}')"><svg class="i" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></svg>CONFIRMAR RELATÓRIO</button>` : '';
-    const envios = rasc ? '<span style="color:#92400e;font-size:12.5px">Disponível para baixar e enviar depois que um administrador confirmar.</span>'
+    const btnConf = ehAdmin() && !conf ? `<button class="btn btnOk conf" onclick="confirmarRelatorioDiario('${x.ID}')"><svg class="i" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></svg>CONFIRMAR RELATÓRIO</button>` : '';
+    const envios = rasc ? '<span class="relAviso" style="color:#92400e;font-size:12.5px">Disponível para baixar e enviar depois que um administrador confirmar.</span>'
       : `${botaoBaixar(x)}
-        <button class="btn btnMail" onclick="enviarEmail('${x.ID}')"><svg class="i" viewBox="0 0 24 24"><path d="M4 4h16v16H4zM22 6l-10 7L2 6"/></svg>ENVIAR POR E-MAIL</button>
-        <button class="btn btnZap" onclick="enviarWhatsApp('${x.ID}')"><svg class="i" viewBox="0 0 24 24"><path d="M21 11.5a8.4 8.4 0 0 1-12.4 7.4L3 21l2.1-5.4A8.4 8.4 0 1 1 21 11.5z"/></svg>ENVIAR POR WHATSAPP</button>`;
-    return `<tr><td>${dataBR(x.Data)}</td><td>${diaSemana(x.Data)}${x.Feriado === 'SIM' ? '<br><span style="color:#b45309;font-size:11.5px;font-weight:700">FERIADO</span>' : ''}</td><td>${esc(x.Turno || '—')}</td><td>${n('Avaria')}</td><td>${n('Infração')}</td><td>${n('Ocorrência')}</td><td>${n('Frota Reguladora')}</td>
+        <button class="btn btnMail" title="Enviar por e-mail" onclick="enviarEmail('${x.ID}')"><svg class="i" viewBox="0 0 24 24"><path d="M4 4h16v16H4zM22 6l-10 7L2 6"/></svg>E-MAIL</button>
+        <button class="btn btnZap" title="Enviar por WhatsApp" onclick="enviarWhatsApp('${x.ID}')"><svg class="i" viewBox="0 0 24 24"><path d="M21 11.5a8.4 8.4 0 0 1-12.4 7.4L3 21l2.1-5.4A8.4 8.4 0 1 1 21 11.5z"/></svg>WHATSAPP</button>`;
+    return `<tr><td><div><b>${dataBR(x.Data)}</b><br><span style="color:#64748b">${diaSemana(x.Data)}</span>${x.Feriado === 'SIM' ? ' <span style="color:#b45309;font-size:11.5px;font-weight:700">FERIADO</span>' : ''}<br>${esc(x.Turno || '—')}</div></td><td class="num">${n('Avaria')}</td><td class="num">${n('Infração')}</td><td class="num">${n('Ocorrência')}</td><td class="num">${n('Frota Reguladora')}</td>
       <td>${esc(x.Supervisor || x.Encarregado)}</td><td>${esc(x.LancadoPor)}<br><span style="color:#64748b">${lancBR(x.LancadoEm)}</span></td><td>${situacao}</td>
       <td class="acoes"><div class="relBtns">${btnConf}${envios}
-        ${podeMexer ? `<button class="ic" title="Editar" onclick="abrirDadosGerais(S.relDiarios.find(r => r.ID === '${x.ID}'))">${iconeEditar}</button>
-` : ''}${podeExcluir ? `<button class="ic del" title="Excluir" onclick="excluirRelDiario('${x.ID}')">${iconeExcluir}</button>` : ''}</div></td></tr>`;
-  }).join('') : '<tr><td colspan="11" class="vazio" style="font-family:Inter;text-transform:none">Nenhum relatório diário ainda. Use o card "Finalizar Relatório" para lançar o primeiro.</td></tr>';
+        <span class="relIcs">${podeMexer ? `<button class="ic" title="Editar" onclick="abrirDadosGerais(S.relDiarios.find(r => r.ID === '${x.ID}'))">${iconeEditar}</button>
+` : ''}${podeExcluir ? `<button class="ic del" title="Excluir" onclick="excluirRelDiario('${x.ID}')">${iconeExcluir}</button>` : ''}</span></div></td></tr>`;
+  }).join('') : '<tr><td colspan="9" class="vazio" style="font-family:Inter;text-transform:none">Nenhum relatório diário ainda. Use o card "Finalizar Relatório" para lançar o primeiro.</td></tr>';
   rotularTabela('corpoRel');
 }
 /* Botão do ADM: junta no relatório todos os lançamentos do dia que ainda não estão em outro relatório */
@@ -1863,8 +1891,8 @@ function rotularTabela(idCorpo) {
 }
 function botaoBaixar(x) {
   const id = esc(x.ID);
-  if (x.SalvoEm) return `<button class="btn btnOk" title="Baixado por ${esc(x.SalvoPor)} em ${lancBR(x.SalvoEm)} e salvo no Google Drive. Clique para baixar de novo." onclick="baixarRelatorio('${id}')"><svg class="i" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></svg>RELATÓRIO BAIXADO</button>`;
-  return `<button class="btn btnAm" onclick="baixarRelatorio('${id}')"><svg class="i" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/></svg>BAIXAR RELATÓRIO</button>`;
+  if (x.SalvoEm) return `<button class="btn btnOk" title="Relatório baixado por ${esc(x.SalvoPor)} em ${lancBR(x.SalvoEm)} e salvo no Google Drive. Clique para baixar de novo." onclick="baixarRelatorio('${id}')"><svg class="i" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></svg>BAIXADO</button>`;
+  return `<button class="btn btnAm" title="Baixar relatório" onclick="baixarRelatorio('${id}')"><svg class="i" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/></svg>BAIXAR</button>`;
 }
 /** Marca o relatório como baixado (botão verde) sem recarregar a lista. */
 function marcarSalvo(id, salvo) {
